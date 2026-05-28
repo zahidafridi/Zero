@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ETH Signal Bot</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@400;700;900&display=swap');
+  :root {
+    --bg: #050a0f; --panel: #0a1420; --border: #0d2035;
+    --accent: #00d4ff; --green: #00ff88; --red: #ff3366;
+    --yellow: #ffcc00; --text: #8ab4cc; --dim: #2a4a60;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: var(--bg); color: var(--text); font-family: 'Share Tech Mono', monospace; min-height: 100vh; overflow-x: hidden; }
+  body::before { content: ''; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,212,255,0.015) 2px, rgba(0,212,255,0.015) 4px); pointer-events: none; z-index: 1000; }
+  header { display: flex; align-items: center; justify-content: space-between; padding: 16px 24px; border-bottom: 1px solid var(--border); background: linear-gradient(90deg, rgba(0,212,255,0.05), transparent); }
+  .logo { font-family: 'Orbitron', sans-serif; font-size: 18px; font-weight: 900; color: var(--accent); letter-spacing: 3px; text-shadow: 0 0 20px rgba(0,212,255,0.5); }
+  .logo span { color: var(--green); }
+  .status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); display: inline-block; margin-right: 8px; animation: pulse 1.5s infinite; }
+  @keyframes pulse { 0%,100% { opacity: 1; box-shadow: 0 0 6px var(--green); } 50% { opacity: 0.4; box-shadow: none; } }
+  .live-badge { font-size: 11px; color: var(--green); letter-spacing: 2px; }
+  .container { max-width: 900px; margin: 0 auto; padding: 20px 16px; }
+  .config-panel { background: var(--panel); border: 1px solid var(--border); border-radius: 4px; padding: 16px 20px; margin-bottom: 20px; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; align-items: end; }
+  .field label { display: block; font-size: 10px; color: var(--dim); letter-spacing: 2px; margin-bottom: 6px; text-transform: uppercase; }
+  .field input, .field select { width: 100%; background: rgba(0,212,255,0.05); border: 1px solid var(--dim); border-radius: 3px; color: var(--accent); font-family: 'Share Tech Mono', monospace; font-size: 13px; padding: 8px 10px; outline: none; transition: border-color 0.2s; }
+  .field input:focus, .field select:focus { border-color: var(--accent); }
+  .field select option { background: #0a1420; }
+  .btn-scan { background: linear-gradient(135deg, var(--accent), #0099cc); border: none; border-radius: 3px; color: #000; font-family: 'Orbitron', sans-serif; font-size: 11px; font-weight: 700; letter-spacing: 2px; padding: 10px 20px; cursor: pointer; width: 100%; transition: all 0.2s; text-transform: uppercase; }
+  .btn-scan:hover { filter: brightness(1.2); transform: translateY(-1px); }
+  .btn-scan:active { transform: translateY(0); }
+  .btn-scan:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+  .signal-card { background: var(--panel); border: 1px solid var(--border); border-radius: 4px; padding: 24px; margin-bottom: 20px; position: relative; overflow: hidden; }
+  .signal-card::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px; background: var(--accent); opacity: 0.5; }
+  .signal-card.higher::before { background: var(--green); }
+  .signal-card.lower::before { background: var(--red); }
+  .signal-card.wait::before { background: var(--yellow); }
+  .signal-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 20px; }
+  .signal-direction { font-family: 'Orbitron', sans-serif; font-size: 42px; font-weight: 900; line-height: 1; letter-spacing: 2px; }
+  .signal-direction.higher { color: var(--green); text-shadow: 0 0 30px rgba(0,255,136,0.4); }
+  .signal-direction.lower { color: var(--red); text-shadow: 0 0 30px rgba(255,51,102,0.4); }
+  .signal-direction.wait { color: var(--yellow); text-shadow: 0 0 30px rgba(255,204,0,0.4); }
+  .signal-meta { text-align: right; font-size: 11px; }
+  .signal-pair { font-family: 'Orbitron', sans-serif; font-size: 14px; color: var(--accent); margin-bottom: 4px; }
+  .signal-time { color: var(--dim); font-size: 10px; letter-spacing: 1px; }
+  .signal-confidence { font-size: 11px; margin-top: 4px; letter-spacing: 1px; }
+  .conf-bar-wrap { margin-bottom: 20px; }
+  .conf-label { display: flex; justify-content: space-between; font-size: 10px; color: var(--dim); letter-spacing: 2px; margin-bottom: 6px; text-transform: uppercase; }
+  .conf-bar { height: 6px; background: var(--border); border-radius: 3px; overflow: hidden; }
+  .conf-fill { height: 100%; border-radius: 3px; transition: width 0.8s cubic-bezier(0.25, 0.46, 0.45, 0.94); background: var(--accent); }
+  .conf-fill.high { background: var(--green); }
+  .conf-fill.medium { background: var(--yellow); }
+  .conf-fill.low { background: var(--red); }
+  .ind-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 20px; }
+  .ind-cell { background: rgba(0,0,0,0.3); border: 1px solid var(--border); border-radius: 3px; padding: 10px 12px; position: relative; }
+  .ind-name { font-size: 9px; color: var(--dim); letter-spacing: 2px; text-transform: uppercase; margin-bottom: 4px; }
+  .ind-value { font-size: 15px; color: var(--text); font-weight: 600; }
+  .ind-signal { font-size: 9px; letter-spacing: 1px; margin-top: 2px; }
+  .bull { color: var(--green); } .bear { color: var(--red); } .neut { color: var(--yellow); }
+  .ind-dot { position: absolute; top: 10px; right: 10px; width: 6px; height: 6px; border-radius: 50%; }
+  .ind-dot.bull { background: var(--green); } .ind-dot.bear { background: var(--red); } .ind-dot.neut { background: var(--yellow); }
+  .summary-row { display: flex; gap: 10px; font-size: 11px; padding-top: 16px; border-top: 1px solid var(--border); }
+  .sum-item { flex: 1; text-align: center; }
+  .sum-label { font-size: 9px; color: var(--dim); letter-spacing: 2px; text-transform: uppercase; margin-bottom: 4px; }
+  .sum-val { font-size: 13px; }
+  .history-panel { background: var(--panel); border: 1px solid var(--border); border-radius: 4px; padding: 16px 20px; }
+  .panel-title { font-family: 'Orbitron', sans-serif; font-size: 11px; color: var(--accent); letter-spacing: 3px; text-transform: uppercase; margin-bottom: 14px; display: flex; align-items: center; gap: 8px; }
+  .history-list { display: flex; flex-direction: column; gap: 6px; max-height: 220px; overflow-y: auto; }
+  .history-list::-webkit-scrollbar { width: 3px; }
+  .history-list::-webkit-scrollbar-track { background: var(--border); }
+  .history-list::-webkit-scrollbar-thumb { background: var(--dim); border-radius: 2px; }
+  .hist-item { display: flex; align-items: center; gap: 12px; padding: 8px 12px; background: rgba(0,0,0,0.2); border: 1px solid transparent; border-radius: 3px; font-size: 11px; animation: slideIn 0.3s ease; }
+  @keyframes slideIn { from { opacity: 0; transform: translateX(-10px); } to { opacity: 1; transform: translateX(0); } }
+  .hist-dir { font-family: 'Orbitron', sans-serif; font-size: 10px; font-weight: 700; width: 55px; letter-spacing: 1px; }
+  .hist-price { color: var(--text); flex: 1; font-size: 12px; }
+  .hist-conf { color: var(--dim); font-size: 10px; }
+  .hist-time { color: var(--dim); font-size: 10px; width: 55px; text-align: right; }
+  .alert-banner { background: rgba(255,204,0,0.08); border: 1px solid rgba(255,204,0,0.3); border-radius: 3px; padding: 10px 16px; margin-bottom: 16px; font-size: 11px; color: var(--yellow); letter-spacing: 1px; display: none; animation: fadeIn 0.4s ease; }
+  .alert-banner.show { display: flex; align-items: center; gap: 10px; }
+  @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+  .loading-overlay { position: fixed; inset: 0; background: rgba(5,10,15,0.85); display: none; flex-direction: column; align-items: center; justify-content: center; z-index: 500; }
+  .loading-overlay.show { display: flex; }
+  .spinner { width: 40px; height: 40px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; margin-bottom: 16px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .loading-text { font-family: 'Orbitron', sans-serif; font-size: 11px; color: var(--accent); letter-spacing: 3px; }
+  .refresh-bar { height: 2px; background: var(--border); margin-bottom: 16px; border-radius: 1px; overflow: hidden; }
+  .refresh-fill { height: 100%; background: rgba(0,212,255,0.4); border-radius: 1px; transition: width 1s linear; }
+  .refresh-label { font-size: 10px; color: var(--dim); letter-spacing: 1px; text-align: right; margin-bottom: 8px; }
+  .disclaimer { font-size: 10px; color: var(--dim); text-align: center; margin-top: 16px; line-height: 1.5; opacity: 0.6; }
+  @media (max-width: 600px) { .config-panel { grid-template-columns: 1fr 1fr; } .ind-grid { grid-template-columns: repeat(2, 1fr); } .signal-direction { font-size: 32px; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">ETH<span>BOT</span></div>
+  <div class="live-badge"><span class="status-dot"></span>LIVE SIGNALS</div>
+</header>
+
+<div class="loading-overlay" id="loadingOverlay">
+  <div class="spinner"></div>
+  <div class="loading-text">SCANNING MARKET...</div>
+</div>
+
+<div class="container">
+  <div class="config-panel">
+    <div class="field">
+      <label>Pair</label>
+      <select id="pairSelect">
+        <option value="ETHUSDT">ETH/USDT</option>
+        <option value="BTCUSDT">BTC/USDT</option>
+        <option value="BNBUSDT">BNB/USDT</option>
+        <option value="SOLUSDT">SOL/USDT</option>
+      </select>
+    </div>
+    <div class="field">
+      <label>Timeframe</label>
+      <select id="tfSelect">
+        <option value="10m" selected>10 Min</option>
+        <option value="30m">30 Min</option>
+        <option value="1h">60 Min</option>
+      </select>
+    </div>
+    <div class="field">
+      <button class="btn-scan" id="scanBtn" onclick="fetchSignal()">&#9654; SCAN NOW</button>
+    </div>
+  </div>
+
+  <!-- FIX: Alert banner was missing id attributes -->
+  <div class="alert-banner" id="alertBanner">
+    <span>&#9888;</span>
+    <span id="alertText"></span>
+  </div>
+
+  <div class="refresh-label" id="refreshLabel">Auto-refresh in 10m 00s</div>
+  <div class="refresh-bar"><div class="refresh-fill" id="refreshFill" style="width:100%"></div></div>
+
+  <div class="signal-card" id="signalCard">
+    <div class="signal-header">
+      <div>
+        <div class="signal-direction" id="sigDir">—</div>
+        <div id="sigReason" style="font-size:11px;color:var(--dim);margin-top:6px;letter-spacing:1px;max-width:280px;line-height:1.5"></div>
+      </div>
+      <div class="signal-meta">
+        <div class="signal-pair" id="sigPair">ETH/USDT</div>
+        <div class="signal-time" id="sigTime">—</div>
+        <div class="signal-confidence" id="sigConf"></div>
+      </div>
+    </div>
+
+    <div class="conf-bar-wrap">
+      <!-- FIX: confPct element was missing -->
+      <div class="conf-label">
+        <span>CONFIDENCE</span>
+        <span id="confPct">—</span>
+      </div>
+      <div class="conf-bar"><div class="conf-fill" id="confFill" style="width:0%"></div></div>
+    </div>
+
+    <!-- FIX: All indicator cells were missing -->
+    <div class="ind-grid">
+      <div class="ind-cell">
+        <div class="ind-name">RSI(14)</div>
+        <div class="ind-value" id="rsiVal">—</div>
+        <div class="ind-signal neut" id="rsiSig">—</div>
+        <div class="ind-dot neut" id="rsiDot"></div>
+      </div>
+      <div class="ind-cell">
+        <div class="ind-name">STOCH RSI</div>
+        <div class="ind-value" id="stochVal">—</div>
+        <div class="ind-signal neut" id="stochSig">—</div>
+        <div class="ind-dot neut" id="stochDot"></div>
+      </div>
+      <div class="ind-cell">
+        <div class="ind-name">BOLLINGER</div>
+        <div class="ind-value" id="bollVal">—</div>
+        <div class="ind-signal neut" id="bollSig">—</div>
+        <div class="ind-dot neut" id="bollDot"></div>
+      </div>
+      <div class="ind-cell">
+        <div class="ind-name">MA 7/25/99</div>
+        <div class="ind-value" id="maVal">—</div>
+        <div class="ind-signal neut" id="maSig">—</div>
+        <div class="ind-dot neut" id="maDot"></div>
+      </div>
+      <div class="ind-cell">
+        <div class="ind-name">EMA 20/50</div>
+        <div class="ind-value" id="emaVal">—</div>
+        <div class="ind-signal neut" id="emaSig">—</div>
+        <div class="ind-dot neut" id="emaDot"></div>
+      </div>
+      <div class="ind-cell">
+        <div class="ind-name">VOLUME</div>
+        <div class="ind-value" id="volVal">—</div>
+        <div class="ind-signal neut" id="volSig">—</div>
+        <div class="ind-dot neut" id="volDot"></div>
+      </div>
+    </div>
+
+    <!-- FIX: Summary row elements were missing -->
+    <div class="summary-row">
+      <div class="sum-item">
+        <div class="sum-label">PRICE</div>
+        <div class="sum-val" id="sumPrice">—</div>
+      </div>
+      <div class="sum-item">
+        <div class="sum-label">BULL SCORE</div>
+        <div class="sum-val bull" id="sumBull">—</div>
+      </div>
+      <div class="sum-item">
+        <div class="sum-label">BEAR SCORE</div>
+        <div class="sum-val bear" id="sumBear">—</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="history-panel">
+    <div class="panel-title"><span>&#9635;</span> SIGNAL HISTORY</div>
+    <div class="history-list" id="historyList">
+      <div style="color:var(--dim);font-size:11px;text-align:center;padding:20px">No signals yet. Click SCAN NOW to start.</div>
+    </div>
+  </div>
+
+  <div class="disclaimer">&#9888; This bot uses live Binance data to calculate technical signals.<br>Binary options carry high risk. Never trade more than you can afford to lose.</div>
+</div>
+
+<script>
+  const PROXY = '/api/proxy';
+  let signalHistory = [], refreshTimer = null, countdownInterval = null, countdown = 60;
+
+  if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission();
+
+  function notify(title, body) {
+    if ('Notification' in window && Notification.permission === 'granted') new Notification(title, { body });
+  }
+
+  async function fetchKlines(symbol, interval, limit = 100) {
+    const actualInterval = interval === '10m' ? '5m' : interval;
+    const actualLimit = interval === '10m' ? limit * 2 : limit;
+    const res = await fetch(`${PROXY}?endpoint=klines&symbol=${symbol}&interval=${actualInterval}&limit=${actualLimit}`);
+    if (!res.ok) throw new Error(`Proxy error ${res.status}`);
+    const data = await res.json();
+    if (interval === '10m') {
+      const merged = [];
+      for (let i = 0; i + 1 < data.length; i += 2) {
+        const a = data[i], b = data[i+1];
+        merged.push([
+          a[0], a[1],
+          Math.max(parseFloat(a[2]), parseFloat(b[2])).toString(),
+          Math.min(parseFloat(a[3]), parseFloat(b[3])).toString(),
+          b[4],
+          (parseFloat(a[5]) + parseFloat(b[5])).toString(),
+          b[6], '',
+          (parseInt(a[8]) + parseInt(b[8])).toString(),
+          (parseFloat(a[9]) + parseFloat(b[9])).toString()
+        ]);
+      }
+      return merged;
+    }
+    return data;
+  }
+
+  async function fetchTicker(symbol) {
+    const res = await fetch(`${PROXY}?endpoint=ticker/24hr&symbol=${symbol}`);
+    if (!res.ok) throw new Error(`Proxy error ${res.status}`);
+    return await res.json();
+  }
+
+  function calcRSI(closes, period = 14) {
+    if (closes.length < period + 1) return 50;
+    let gains = 0, losses = 0;
+    for (let i = closes.length - period; i < closes.length; i++) {
+      const diff = closes[i] - closes[i-1];
+      if (diff > 0) gains += diff; else losses -= diff;
+    }
+    const avgGain = gains / period, avgLoss = losses / period;
+    if (avgLoss === 0) return 100;
+    return 100 - (100 / (1 + avgGain / avgLoss));
+  }
+
+  function calcEMA(data, period) {
+    const k = 2 / (period + 1);
+    let ema = data[0];
+    for (let i = 1; i < data.length; i++) ema = data[i] * k + ema * (1 - k);
+    return ema;
+  }
+
+  function calcStochRSI(closes, rsiPeriod = 14, stochPeriod = 14) {
+    const rsiValues = [];
+    for (let i = rsiPeriod; i <= closes.length; i++) rsiValues.push(calcRSI(closes.slice(0, i), rsiPeriod));
+    if (rsiValues.length < stochPeriod) return { k: 50, d: 50 };
+    const recent = rsiValues.slice(-stochPeriod);
+    const minRSI = Math.min(...recent), maxRSI = Math.max(...recent);
+    const k = maxRSI === minRSI ? 50 : ((rsiValues[rsiValues.length-1] - minRSI) / (maxRSI - minRSI)) * 100;
+    const d = rsiValues.length >= stochPeriod + 2
+      ? rsiValues.slice(-3).reduce((a, b) => {
+          const r = rsiValues.slice(-stochPeriod);
+          const mn = Math.min(...r), mx = Math.max(...r);
+          return a + (mx === mn ? 50 : ((b - mn) / (mx - mn)) * 100);
+        }, 0) / 3
+      : k;
+    return { k, d };
+  }
+
+  function calcBOLL(closes, period = 20, mult = 2) {
+    const recent = closes.slice(-period);
+    const mid = recent.reduce((a, b) => a + b, 0) / period;
+    const std = Math.sqrt(recent.reduce((a, b) => a + Math.pow(b - mid, 2), 0) / period);
+    return { up: mid + mult * std, mid, dn: mid - mult * std };
+  }
+
+  function calcMA(closes, period) {
+    const recent = closes.slice(-period);
+    return recent.reduce((a, b) => a + b, 0) / recent.length;
+  }
+
+  async function fetchSignal() {
+    const btn = document.getElementById('scanBtn');
+    const overlay = document.getElementById('loadingOverlay');
+    const symbol = document.getElementById('pairSelect').value;
+    const interval = document.getElementById('tfSelect').value;
+    btn.disabled = true;
+    overlay.classList.add('show');
+
+    try {
+      const [klines, ticker] = await Promise.all([fetchKlines(symbol, interval, 120), fetchTicker(symbol)]);
+      const closes = klines.map(k => parseFloat(k[4]));
+      const volumes = klines.map(k => parseFloat(k[5]));
+      const takerBuy = klines.map(k => parseFloat(k[9]));
+      const price = closes[closes.length - 1];
+
+      const rsi = calcRSI(closes);
+      const stoch = calcStochRSI(closes);
+      const boll = calcBOLL(closes);
+      const ma7 = calcMA(closes, 7);
+      const ma25 = calcMA(closes, 25);
+      const ma99 = calcMA(closes, 99);
+      const ema20 = calcEMA(closes.slice(-25), 20);
+      const ema50 = calcEMA(closes.slice(-55), 50);
+
+      const recentBuy = takerBuy.slice(-5).reduce((a, b) => a + b, 0);
+      const recentVol = volumes.slice(-5).reduce((a, b) => a + b, 0);
+      const buyRatio = (recentBuy / recentVol) * 100;
+
+      let bullScore = 0, bearScore = 0, reasons = [];
+
+      // RSI
+      let rsiDir, rsiClass;
+      if (rsi < 30) { bullScore += 2; rsiDir = 'OVERSOLD ↑'; rsiClass = 'bull'; reasons.push('RSI oversold'); }
+      else if (rsi < 45) { bullScore += 1; rsiDir = 'WEAK BULL'; rsiClass = 'bull'; }
+      else if (rsi > 70) { bearScore += 2; rsiDir = 'OVERBOUGHT ↓'; rsiClass = 'bear'; reasons.push('RSI overbought'); }
+      else if (rsi > 55) { bearScore += 1; rsiDir = 'WEAK BEAR'; rsiClass = 'bear'; }
+      else { rsiDir = 'NEUTRAL'; rsiClass = 'neut'; }
+
+      // Stoch RSI
+      let stochDir, stochClass;
+      if (stoch.k < 20) { bullScore += 2; stochDir = 'OVERSOLD ↑'; stochClass = 'bull'; reasons.push('StochRSI oversold'); }
+      else if (stoch.k < 40 && stoch.k > stoch.d) { bullScore += 1; stochDir = 'BULL X-OVER'; stochClass = 'bull'; }
+      else if (stoch.k > 80) { bearScore += 2; stochDir = 'OVERBOUGHT ↓'; stochClass = 'bear'; reasons.push('StochRSI overbought'); }
+      else if (stoch.k > 60 && stoch.k < stoch.d) { bearScore += 1; stochDir = 'BEAR X-OVER'; stochClass = 'bear'; }
+      else { stochDir = 'NEUTRAL'; stochClass = 'neut'; }
+
+      // Bollinger
+      let bollDir, bollClass;
+      const bollPos = ((price - boll.dn) / (boll.up - boll.dn)) * 100;
+      if (price < boll.dn) { bullScore += 2; bollDir = 'BELOW BAND'; bollClass = 'bull'; reasons.push('Price below Bollinger'); }
+      else if (bollPos < 30) { bullScore += 1; bollDir = 'LOWER ZONE'; bollClass = 'bull'; }
+      else if (price > boll.up) { bearScore += 2; bollDir = 'ABOVE BAND'; bollClass = 'bear'; reasons.push('Price above Bollinger'); }
+      else if (bollPos > 70) { bearScore += 1; bollDir = 'UPPER ZONE'; bollClass = 'bear'; }
+      else { bollDir = 'MID BAND'; bollClass = 'neut'; }
+
+      // FIX: maAligned and maAlignedDown were never defined — now they are
+      const maAligned = ma7 > ma25 && ma25 > ma99;
+      const maAlignedDown = ma7 < ma25 && ma25 < ma99;
+
+      let maDir, maClass, maDisplay;
+      if (maAligned) { bullScore += 2; maDir = 'ALIGNED ↑'; maClass = 'bull'; maDisplay = `${ma7.toFixed(0)}`; reasons.push('MAs bullish aligned'); }
+      else if (maAlignedDown) { bearScore += 2; maDir = 'ALIGNED ↓'; maClass = 'bear'; maDisplay = `${ma7.toFixed(0)}`; reasons.push('MAs bearish aligned'); }
+      else if (ma7 > ma25) { bullScore += 1; maDir = 'SHORT BULL'; maClass = 'bull'; maDisplay = `${ma7.toFixed(0)}`; }
+      else { bearScore += 1; maDir = 'SHORT BEAR'; maClass = 'bear'; maDisplay = `${ma7.toFixed(0)}`; }
+
+      // EMA
+      let emaDir, emaClass;
+      if (ema20 > ema50 && price > ema20) { bullScore += 1; emaDir = 'GOLDEN ↑'; emaClass = 'bull'; }
+      else if (ema20 < ema50 && price < ema20) { bearScore += 1; emaDir = 'DEATH ↓'; emaClass = 'bear'; }
+      else if (ema20 > ema50) { bullScore += 1; emaDir = 'EMA BULL'; emaClass = 'bull'; }
+      else { bearScore += 1; emaDir = 'EMA BEAR'; emaClass = 'bear'; }
+
+      // Volume
+      let volDir, volClass;
+      if (buyRatio > 60) { bullScore += 2; volDir = `BUY ${buyRatio.toFixed(0)}%`; volClass = 'bull'; reasons.push('Strong buy volume'); }
+      else if (buyRatio > 52) { bullScore += 1; volDir = `BUY ${buyRatio.toFixed(0)}%`; volClass = 'bull'; }
+      else if (buyRatio < 40) { bearScore += 2; volDir = `SELL ${(100 - buyRatio).toFixed(0)}%`; volClass = 'bear'; reasons.push('Strong sell volume'); }
+      else if (buyRatio < 48) { bearScore += 1; volDir = `SELL ${(100 - buyRatio).toFixed(0)}%`; volClass = 'bear'; }
+      else { volDir = `BAL ${buyRatio.toFixed(0)}%`; volClass = 'neut'; }
+
+      const total = bullScore + bearScore;
+      const confidence = Math.round((Math.max(bullScore, bearScore) / Math.max(total, 1)) * 100);
+
+      let direction, dirClass, cardClass;
+      if (bullScore > bearScore && confidence >= 60) {
+        direction = '↑ HIGHER'; dirClass = 'higher'; cardClass = 'higher';
+        if (confidence >= 75) notify('🟢 STRONG BUY', `${symbol.replace('USDT', '/USDT')} @ ${price.toFixed(2)} — ${confidence}%`);
+      } else if (bearScore > bullScore && confidence >= 60) {
+        direction = '↓ LOWER'; dirClass = 'lower'; cardClass = 'lower';
+        if (confidence >= 75) notify('🔴 STRONG SELL', `${symbol.replace('USDT', '/USDT')} @ ${price.toFixed(2)} — ${confidence}%`);
+      } else {
+        direction = '— WAIT'; dirClass = 'wait'; cardClass = 'wait';
+      }
+
+      // Update UI
+      const card = document.getElementById('signalCard');
+      card.className = `signal-card ${cardClass}`;
+
+      const sigDir = document.getElementById('sigDir');
+      sigDir.textContent = direction;
+      sigDir.className = `signal-direction ${dirClass}`;
+
+      document.getElementById('sigPair').textContent = symbol.replace('USDT', '/USDT');
+      document.getElementById('sigTime').textContent = new Date().toLocaleTimeString();
+      document.getElementById('sigReason').textContent = reasons.length ? reasons.join(' · ') : 'Mixed signals — no strong edge detected';
+      document.getElementById('confPct').textContent = `${confidence}%`;
+
+      const fill = document.getElementById('confFill');
+      fill.style.width = `${confidence}%`;
+      fill.className = `conf-fill ${confidence >= 70 ? 'high' : confidence >= 55 ? 'medium' : 'low'}`;
+      document.getElementById('sigConf').textContent = `Confidence: ${confidence}%`;
+
+      document.getElementById('sumPrice').textContent = `$${price.toFixed(2)}`;
+      document.getElementById('sumBull').textContent = bullScore;
+      document.getElementById('sumBear').textContent = bearScore;
+
+      setInd('rsi', rsi.toFixed(1), rsiDir, rsiClass);
+      setInd('stoch', stoch.k.toFixed(1), stochDir, stochClass);
+      setInd('boll', bollPos.toFixed(0) + '%', bollDir, bollClass);
+      setInd('ma', maDisplay, maDir, maClass);
+      setInd('ema', ema20.toFixed(0), emaDir, emaClass);
+      setInd('vol', volDir, buyRatio.toFixed(0) + '% BUY', volClass);
+
+      const banner = document.getElementById('alertBanner');
+      if (confidence >= 70 && dirClass !== 'wait') {
+        document.getElementById('alertText').textContent = `STRONG SIGNAL: ${direction} — ${confidence}% confidence at $${price.toFixed(2)}`;
+        banner.classList.add('show');
+        setTimeout(() => banner.classList.remove('show'), 8000);
+      }
+
+      addHistory(direction, dirClass, price, confidence);
+      startCountdown();
+
+    } catch (err) {
+      document.getElementById('sigDir').textContent = 'ERROR';
+      document.getElementById('sigReason').textContent = err.message || 'Could not fetch data.';
+    } finally {
+      btn.disabled = false;
+      overlay.classList.remove('show');
+    }
+  }
+
+  function setInd(prefix, value, signal, cls) {
+    document.getElementById(`${prefix}Val`).textContent = value;
+    const sigEl = document.getElementById(`${prefix}Sig`);
+    sigEl.textContent = signal;
+    sigEl.className = `ind-signal ${cls}`;
+    document.getElementById(`${prefix}Dot`).className = `ind-dot ${cls}`;
+  }
+
+  function addHistory(direction, dirClass, price, confidence) {
+    signalHistory.unshift({ direction, dirClass, price, confidence, time: new Date().toLocaleTimeString() });
+    if (signalHistory.length > 20) signalHistory.pop();
+    renderHistory();
+  }
+
+  // FIX: renderHistory was empty — now it properly renders the history list
+  function renderHistory() {
+    const list = document.getElementById('historyList');
+    if (!signalHistory.length) return;
+    list.innerHTML = signalHistory.map(s => `
+      <div class="hist-item">
+        <div class="hist-dir ${s.dirClass}">${s.direction}</div>
+        <div class="hist-price">$${s.price.toFixed(2)}</div>
+        <div class="hist-conf">${s.confidence}%</div>
+        <div class="hist-time">${s.time}</div>
+      </div>
+    `).join('');
+  }
+
+  function startCountdown() {
+    clearInterval(countdownInterval);
+    clearTimeout(refreshTimer);
+    const interval = document.getElementById('tfSelect').value;
+    const seconds = interval === '10m' ? 600 : interval === '30m' ? 1800 : 3600;
+    countdown = seconds;
+    const fill = document.getElementById('refreshFill');
+    const label = document.getElementById('refreshLabel');
+    countdownInterval = setInterval(() => {
+      countdown--;
+      fill.style.width = `${(countdown / seconds) * 100}%`;
+      const mins = Math.floor(countdown / 60), secs = countdown % 60;
+      label.textContent = `Auto-refresh in ${mins}m ${secs.toString().padStart(2, '0')}s`;
+      if (countdown <= 0) { clearInterval(countdownInterval); fetchSignal(); }
+    }, 1000);
+  }
+
+  window.addEventListener('load', () => { setTimeout(fetchSignal, 500); });
+</script>
+</body>
+</html>
